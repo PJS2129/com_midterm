@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>전산영어 중간고사 시험 (간편 제출 버전)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #f0f4f8;
+        }
+        .quiz-option:hover {
+            background-color: #dbeafe;
+        }
+        .quiz-option.selected {
+            background-color: #93c5fd;
+            border-color: #3b82f6;
+        }
+        .modal-backdrop {
+            background-color: rgba(0, 0, 0, 0.6);
+        }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-radius: 50%;
+            border-top: 4px solid #3498db;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <div class="container mx-auto p-4 md:p-8 max-w-4xl">
+        <header class="text-center mb-12">
+            <h1 class="text-4xl md:text-5xl font-bold text-gray-800">전산영어 중간고사 시험</h1>
+            <p class="text-md text-gray-700 mt-4">출제 : 박지숙</p>
+            <p class="text-lg text-gray-600 mt-2">총 30문제입니다. 모든 문제에 답하고 제출 버튼을 눌러주세요.</p>
+        </header>
+
+        <!-- 사용자 정보 입력 섹션 -->
+        <section id="user-info-section" class="bg-white p-6 md:p-8 rounded-lg shadow-xl mb-8">
+            <h2 class="text-2xl font-bold mb-6 text-center text-gray-700">응시자 정보 입력 📝</h2>
+            <div class="space-y-4">
+                <div>
+                    <label for="student-name" class="block text-sm font-medium text-gray-700">이름</label>
+                    <input type="text" id="student-name" class="mt-1 block w-full px-3 py-2 bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500" placeholder="홍길동">
+                </div>
+                <div>
+                    <label for="student-id" class="block text-sm font-medium text-gray-700">학번</label>
+                    <input type="text" id="student-id" class="mt-1 block w-full px-3 py-2 bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500" placeholder="202512345">
+                </div>
+            </div>
+            <div class="text-center mt-6">
+                <button id="start-quiz-btn" class="bg-blue-600 text-white font-bold py-3 px-8 rounded-lg hover:bg-blue-700 transition-colors duration-300 text-lg">시험 시작</button>
+            </div>
+        </section>
+
+        <!-- 퀴즈 섹션 -->
+        <section id="quiz-section" class="hidden">
+            <div id="quiz-container" class="bg-white p-6 md:p-8 rounded-lg shadow-xl">
+                <!-- 퀴즈 문항이 여기에 동적으로 추가됩니다. -->
+            </div>
+            <div class="text-center mt-8">
+                <button id="submit-btn" class="bg-green-600 text-white font-bold py-3 px-8 rounded-lg transition-colors duration-300 text-lg flex items-center justify-center mx-auto disabled:bg-gray-400 disabled:cursor-not-allowed" disabled>
+                    <span id="submit-btn-text">결과 제출하기</span>
+                    <div id="submit-loader" class="loader hidden ml-3"></div>
+                </button>
+                 <p id="validation-msg" class="text-red-500 text-sm mt-2">모든 문제에 답하셔야 제출이 가능합니다.</p>
+            </div>
+        </section>
+    </div>
+
+    <!-- 결과 모달 -->
+    <div id="result-modal" class="fixed inset-0 z-50 hidden items-center justify-center modal-backdrop">
+        <div class="bg-white rounded-lg shadow-2xl w-11/12 md:w-auto min-w-[350px]">
+            <div class="p-6 border-b">
+                <h2 class="text-2xl font-bold text-center">제출 결과</h2>
+            </div>
+            <div class="p-8 text-center">
+                <p class="text-lg text-gray-700 font-semibold" id="submission-status"></p>
+            </div>
+            <div class="p-4 bg-gray-50 text-center">
+                <button id="close-modal-btn" class="bg-blue-600 text-white font-bold py-2 px-6 rounded-lg hover:bg-blue-700 transition-colors duration-300">확인</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ===================================================================================
+        // [중요] 구글 시트 연동을 위한 새로운 Apps Script 코드 (단순 결과 기록용)
+        // ===================================================================================
+        // 아래 주석 안의 코드를 복사하여 구글 시트의 [확장 프로그램] > [Apps Script]에 붙여넣고
+        // "YOUR_SPREADSHEET_ID"를 실제 스프레드시트 ID로 교체한 후 웹 앱으로 재배포하여 사용하세요.
+        /*
+        // ------------------- [단순 결과 기록용 APPS SCRIPT 코드 시작] -------------------
+        function doPost(e) {
+          try {
+            // !!! 여기에 본인의 **스프레드시트** ID를 넣어야 합니다. !!!
+            var spreadsheet = SpreadsheetApp.openById("YOUR_SPREADSHEET_ID");
+            var sheet = spreadsheet.getSheets()[0]; // 항상 첫 번째 시트에 기록
+            var data = JSON.parse(e.postData.contents);
+            
+            // 시트가 비어있으면 헤더(머리글)를 추가합니다.
+            if (sheet.getLastRow() === 0) {
+              sheet.appendRow(["Timestamp", "Name", "StudentID", "Total Score", "Wrong Question Numbers"]);
+            }
+
+            // 한 줄로 모든 정보를 기록합니다.
+            sheet.appendRow([
+              new Date(data.timestamp),
+              data.name,
+              data.studentId,
+              data.score,
+              data.wrongQuestions // 예: "3, 15, 28"
+            ]);
+            
+            return ContentService
+              .createTextOutput(JSON.stringify({ result: 'success' }))
+              .setMimeType(ContentService.MimeType.JSON);
+          } catch (error) {
+            Logger.log(error.toString()); // 디버깅을 위한 로그
+            return ContentService
+              .createTextOutput(JSON.stringify({ result: 'error', message: error.toString() }))
+              .setMimeType(ContentService.MimeType.JSON);
+          }
+        }
+        // -------------------- [단순 결과 기록용 APPS SCRIPT 코드 끝] --------------------
+        */
+
+        const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzrmRGNj8z7BccvtWNechbArKOt8fq0C17BEcOOrhCdIxIgxXl2MnEztOs_6B2J6DQW/exec';
+        
+        const quizData = [
+            // 쉬운 문제 (10개)
+            { question: "컴퓨터의 '뇌' 역할을 하며 모든 연산과 명령어를 처리하는 핵심 부품은 무엇인가요?", options: ["RAM", "SSD", "CPU", "GPU"], answer: "CPU" },
+            { question: "전원이 꺼지면 데이터가 사라지는 '휘발성' 메모리로, 현재 실행 중인 프로그램을 임시 저장하는 곳은 어디인가요?", options: ["ROM", "HDD", "RAM", "CPU"], answer: "RAM" },
+            { question: "문제를 해결하기 위한 명확한 단계별 절차나 규칙의 집합을 무엇이라고 하나요?", options: ["프로그램", "언어", "알고리즘", "자료구조"], answer: "알고리즘" },
+            { question: "컴퓨터의 물리적인 부품 전체(CPU, 키보드, 모니터 등)를 무엇이라고 하나요?", options: ["소프트웨어", "펌웨어", "운영체제", "하드웨어"], answer: "하드웨어" },
+            { question: "운영체제, 응용 프로그램 등 컴퓨터 하드웨어를 제어하고 작업을 수행하게 하는 명령어의 집합은 무엇인가요?", options: ["하드웨어", "소프트웨어", "입력장치", "출력장치"], answer: "소프트웨어" },
+            { question: "집, 사무실 등 좁은 지역 내의 기기들을 연결하는 네트워크를 무엇이라고 하나요?", options: ["WAN", "LAN", "MAN", "PAN"], answer: "LAN" },
+            { question: "인간의 학습, 추론, 문제 해결 능력 등을 컴퓨터로 구현하는 기술 분야는 무엇인가요?", options: ["블록체인", "클라우드 컴퓨팅", "인공지능(AI)", "빅데이터"], answer: "인공지능(AI)" },
+            { question: "www.google.com과 같은 도메인 이름을 컴퓨터가 이해하는 IP 주소로 변환해주는 시스템은 무엇인가요?", options: ["DHCP", "DNS", "NAT", "FTP"], answer: "DNS" },
+            { question: "순서도에서 '처리' 또는 '실행' 단계를 나타내는 기호는 무엇인가요?", options: ["마름모", "타원형", "직사각형", "평행사변형"], answer: "직사각형" },
+            { question: "컴퓨터가 데이터로부터 스스로 학습하여 성능을 향상시키는 AI의 핵심 기술은 무엇인가요?", options: ["알고리즘", "머신러닝", "딥러닝", "데이터베이스"], answer: "머신러닝" },
+            
+            // 중간 난이도 문제 (15개)
+            { question: "CPU 내부에서 실제 산술 및 논리 연산을 수행하는 장치는 무엇인가요?", options: ["CU(제어장치)", "Register(레지스터)", "Cache(캐시)", "ALU(산술논리연산장치)"], answer: "ALU(산술논리연산장치)" },
+            { question: "컴퓨터 부팅에 필요한 필수 정보(BIOS 등)를 저장하며, 전원이 꺼져도 내용이 지워지지 않는 메모리는 무엇인가요?", options: ["RAM", "ROM", "SSD", "Cache"], answer: "ROM" },
+            { question: "'정답'이 있는 데이터로 학습하여 새로운 데이터의 결과를 예측하는(분류, 회귀) 머신러닝 방식은 무엇인가요?", options: ["비지도학습", "강화학습", "지도학습", "준지도학습"], answer: "지도학습" },
+            { question: "운영체제(OS)가 특정 하드웨어 장치(예: 그래픽카드)와 통신하기 위해 필요한 '번역가' 역할의 소프트웨어는 무엇인가요?", options: ["유틸리티", "드라이버", "응용 프로그램", "펌웨어"], answer: "드라이버" },
+            { question: "서로 다른 네트워크를 연결하고 IP 주소를 기반으로 데이터의 최적 경로를 찾아주는 장비는 무엇인가요?", options: ["스위치", "허브", "라우터", "게이트웨이"], answer: "라우터" },
+            { question: "네트워크 통신에서 데이터의 신뢰성 있는 전송을 보장(오류 검출, 순서 재조합 등)하는 프로토콜은 무엇인가요?", options: ["IP", "TCP", "UDP", "HTTP"], answer: "TCP" },
+            { question: "데이터를 효율적으로 저장하고 관리하는 방법으로, 스택(Stack), 큐(Queue), 트리(Tree) 등을 총칭하는 용어는 무엇인가요?", options: ["알고리즘", "프로토콜", "자료구조", "네트워크"], answer: "자료구조" },
+            { question: "자기 자신을 다시 호출하는 함수를 통해 복잡한 문제를 작은 문제로 나누어 해결하는 프로그래밍 기법은 무엇인가요?", options: ["동적 계획법", "그리디 알고리즘", "재귀", "분할 정복"], answer: "재귀" },
+            { question: "전 세계적으로 가장 널리 사용되며 하드웨어 호환성이 가장 뛰어난 데스크톱 운영체제는 무엇인가요?", options: ["macOS", "Linux", "Windows", "Unix"], answer: "Windows" },
+            { question: "하나의 공인 IP 주소를 여러 기기가 공유하도록 사설 IP로 변환해주어 IP 주소를 절약하고 보안을 강화하는 기술은 무엇인가요?", options: ["VPN", "DNS", "NAT", "Firewall"], answer: "NAT" },
+            { question: "'정답' 없이 데이터 자체의 숨겨진 구조나 패턴(예: 고객 그룹 분류)을 찾아내는 머신러닝 방식은 무엇인가요?", options: ["지도학습", "비지도학습", "강화학습", "회귀 분석"], answer: "비지도학습" },
+            { question: "자기 디스크(회전 원판)를 사용하는 HDD에 비해 반도체 칩을 사용하여 읽기/쓰기 속도가 훨씬 빠른 저장장치는 무엇인가요?", options: ["RAM", "ROM", "SSD", "USB 드라이브"], answer: "SSD" },
+            { question: "순서도에서 조건에 따라 흐름이 나뉘는 '판단' 또는 '결정' 단계를 나타내는 기호는 무엇인가요?", options: ["직사각형", "타원형", "마름모", "화살표"], answer: "마름모" },
+            { question: "현재 위치에서 갈 수 있는 모든 경로를 먼저 탐색하는 방식으로, 최단 경로를 찾는 데 유리한 그래프 탐색 알고리즘은 무엇인가요?", options: ["DFS (깊이 우선 탐색)", "BFS (너비 우선 탐색)", "다익스트라 알고리즘", "그리디 알고리즘"], answer: "BFS (너비 우선 탐색)" },
+            { question: "에이전트가 환경 내에서 행동하고 '보상'을 받으며 최적의 전략을 학습하는 머신러닝 방식은 무엇인가요?", options: ["지도학습", "비지도학습", "강화학습", "딥러닝"], answer: "강화학습" },
+
+            // 어려운 문제 (5개)
+            { question: "네트워크 카드(NIC)에 고정된 물리적 주소인 MAC 주소와, 네트워크상에서 부여되는 논리적 주소인 IP 주소 사이를 변환해주는 프로토콜은 무엇인가요?", options: ["DHCP", "DNS", "ARP", "ICMP"], answer: "ARP" },
+            { question: "이미 학습된 대규모 AI 모델을 특정 도메인이나 작업에 맞게 소량의 데이터로 추가 학습시켜 성능을 최적화하는 기법은 무엇인가요?", options: ["전이 학습(Transfer Learning)", "강화학습", "사전 학습(Pre-training)", "파인튜닝(Fine-tuning)"], answer: "파인튜닝(Fine-tuning)" },
+            { question: "대형언어모델(LLM)이 문장 내에서 어떤 단어가 다른 단어와 더 중요한 관계를 갖는지에 '집중'하여 문맥을 파악하는 핵심 메커니즘은 무엇인가요?", options: ["어텐션(Attention)", "임베딩(Embedding)", "컨볼루션(Convolution)", "리커런트(Recurrent)"], answer: "어텐션(Attention)" },
+            { question: "하나의 물리적 네트워크를 논리적으로 여러 개의 분리된 네트워크(브로드캐스트 도메인)로 나누어 보안과 효율성을 높이는 기술은 무엇인가요?", options: ["VPN (가상 사설망)", "NAT (네트워크 주소 변환)", "Subnetting (서브네팅)", "VLAN (가상 LAN)"], answer: "VLAN (가상 LAN)" },
+            { question: "대형언어모델(LLM)이 사실과 다르거나 존재하지 않는 정보를 그럴듯하게 사실인 것처럼 생성하는 현상을 무엇이라고 부르나요?", options: ["과적합 (Overfitting)", "편향 (Bias)", "환각 (Hallucination)", "데이터 누수 (Data Leakage)"], answer: "환각 (Hallucination)" }
+        ];
+
+        // DOM 요소
+        const userInfoSection = document.getElementById('user-info-section');
+        const quizSection = document.getElementById('quiz-section');
+        const startQuizBtn = document.getElementById('start-quiz-btn');
+        const studentNameInput = document.getElementById('student-name');
+        const studentIdInput = document.getElementById('student-id');
+        const quizContainer = document.getElementById('quiz-container');
+        const submitBtn = document.getElementById('submit-btn');
+        const submitBtnText = document.getElementById('submit-btn-text');
+        const submitLoader = document.getElementById('submit-loader');
+        const validationMsg = document.getElementById('validation-msg');
+        const resultModal = document.getElementById('result-modal');
+        const submissionStatusEl = document.getElementById('submission-status');
+        const closeModalBtn = document.getElementById('close-modal-btn');
+
+        startQuizBtn.addEventListener('click', () => {
+            if (!studentNameInput.value.trim() || !studentIdInput.value.trim()) {
+                alert('이름과 학번을 모두 입력해주세요!');
+                return;
+            }
+            userInfoSection.classList.add('hidden');
+            quizSection.classList.remove('hidden');
+            buildQuiz();
+        });
+
+        function checkAllAnswered() {
+            const answeredQuestions = quizContainer.querySelectorAll('input[type="radio"]:checked').length;
+            if (answeredQuestions === quizData.length) {
+                submitBtn.disabled = false;
+                validationMsg.classList.add('hidden');
+            } else {
+                submitBtn.disabled = true;
+                validationMsg.classList.remove('hidden');
+            }
+        }
+
+        function buildQuiz() {
+            quizContainer.innerHTML = '';
+            quizData.forEach((currentQuestion, questionNumber) => {
+                const questionDiv = document.createElement('div');
+                questionDiv.classList.add('mb-8', 'pb-8', 'border-b', 'border-gray-200');
+                if (questionNumber === quizData.length - 1) {
+                    questionDiv.classList.remove('border-b');
+                }
+
+                const questionText = document.createElement('p');
+                questionText.classList.add('text-lg', 'font-semibold', 'mb-4');
+                questionText.innerText = `${questionNumber + 1}. ${currentQuestion.question}`;
+                questionDiv.appendChild(questionText);
+
+                const optionsDiv = document.createElement('div');
+                optionsDiv.classList.add('space-y-3');
+                currentQuestion.options.forEach(option => {
+                    const label = document.createElement('label');
+                    label.classList.add('block', 'p-4', 'border', 'border-gray-300', 'rounded-lg', 'cursor-pointer', 'transition-colors', 'duration-200', 'quiz-option');
+                    
+                    const input = document.createElement('input');
+                    input.type = 'radio';
+                    input.name = `question${questionNumber}`;
+                    input.value = option;
+                    input.classList.add('hidden');
+                    
+                    label.appendChild(input);
+                    label.append(` ${option}`);
+                    optionsDiv.appendChild(label);
+
+                    label.addEventListener('click', () => {
+                        const parent = label.parentElement;
+                        parent.querySelectorAll('.quiz-option').forEach(opt => opt.classList.remove('selected'));
+                        label.classList.add('selected');
+                        checkAllAnswered();
+                    });
+                });
+                questionDiv.appendChild(optionsDiv);
+                quizContainer.appendChild(questionDiv);
+            });
+            checkAllAnswered();
+        }
+
+        function showResults() {
+            submitBtn.disabled = true;
+            submitBtnText.innerText = '제출 중...';
+            submitLoader.classList.remove('hidden');
+            
+            let correctAnswers = 0;
+            let wrongQuestionNumbers = [];
+            const resultData = {
+                timestamp: new Date().toISOString(),
+                name: studentNameInput.value,
+                studentId: studentIdInput.value,
+            };
+
+            quizData.forEach((currentQuestion, questionNumber) => {
+                const answerContainer = quizContainer.querySelector(`input[name="question${questionNumber}"]:checked`);
+                const userAnswer = answerContainer ? answerContainer.value : "미선택";
+                
+                if (userAnswer === currentQuestion.answer) {
+                    correctAnswers++;
+                } else {
+                    wrongQuestionNumbers.push(questionNumber + 1);
+                }
+            });
+
+            resultData.score = correctAnswers * 3; // 각 3점씩, 총 90점 만점
+            resultData.wrongQuestions = wrongQuestionNumbers.join(', '); // 예: "3, 15, 28"
+
+            fetch(SCRIPT_URL, {
+                method: 'POST',
+                mode: 'no-cors', 
+                cache: 'no-cache',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                redirect: 'follow',
+                body: JSON.stringify(resultData),
+            })
+            .then(() => {
+                displayResultModal(true);
+            })
+            .catch(error => {
+                console.error('Error submitting data:', error);
+                displayResultModal(false);
+            })
+            .finally(() => {
+                submitBtn.disabled = false;
+                submitBtnText.innerText = '결과 제출하기';
+                submitLoader.classList.add('hidden');
+            });
+        }
+        
+        function displayResultModal(submissionSuccess) {
+            if (submissionSuccess) {
+                submissionStatusEl.innerText = '제출이 완료되었습니다.';
+                submissionStatusEl.classList.add('text-green-600');
+                submissionStatusEl.classList.remove('text-red-600');
+            } else {
+                submissionStatusEl.innerText = '제출에 실패했습니다. 다시 시도해주세요.';
+                submissionStatusEl.classList.add('text-red-600');
+                submissionStatusEl.classList.remove('text-green-600');
+            }
+
+            resultModal.classList.remove('hidden');
+            resultModal.classList.add('flex');
+        }
+
+        submitBtn.addEventListener('click', showResults);
+        
+        closeModalBtn.addEventListener('click', () => {
+            resultModal.classList.add('hidden');
+            resultModal.classList.remove('flex');
+            window.location.reload();
+        });
+    </script>
+
+</body>
+</html>
